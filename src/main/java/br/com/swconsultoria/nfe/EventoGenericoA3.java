@@ -10,6 +10,7 @@ import br.com.swconsultoria.nfe.schemas_eventos.TProcEventoGenerico;
 import br.com.swconsultoria.nfe.schemas_eventos.TRetEnvEventoGenerico;
 import br.com.swconsultoria.nfe.schemas_eventos.TRetEventoGenerico;
 import br.com.swconsultoria.nfe.util.ConstantesUtil;
+import br.com.swconsultoria.nfe.util.EventoGenericoUtil;
 import br.com.swconsultoria.nfe.util.XmlNfeUtil;
 
 class EventoGenericoA3 {
@@ -18,7 +19,9 @@ class EventoGenericoA3 {
 
     static TRetEnvEventoGenerico eventoGenericoA3(ConfiguracoesNfe config, boolean valida, String xmlAssinado)
             throws NfeException {
-        String xmlRetorno = EventosA3.enviarEvento(config, xmlAssinado, ServicosEnum.EVENTO_GENERICO, valida, DocumentoEnum.NFE);
+        // SVRS, ou Ambiente Nacional para o 211122 (NT 2026.011) e o cancelamento dele, como no EventoGenerico
+        ServicosEnum servico = EventoGenericoUtil.servico(XmlNfeUtil.xmlToObject(xmlAssinado, TEnvEventoGenerico.class));
+        String xmlRetorno = EventosA3.enviarEvento(config, xmlAssinado, servico, valida, DocumentoEnum.NFE);
         return XmlNfeUtil.xmlToObject(xmlRetorno, TRetEnvEventoGenerico.class);
     }
 
