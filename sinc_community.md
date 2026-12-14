@@ -8,15 +8,19 @@ descritos a seguir.
 
 ### Como sincronizar os projetos com a comunidade:
 
-- Selecionar o branch master e fazer o sinc fork com o projeto da comunidade java_nfe ou java_certificado
+- Atualizar a `master` com o projeto da comunidade:
+  - **Java_NFe:** use a skill `sync-fork-upstream` deste repositório (`.claude/skills/sync-fork-upstream`). No Claude Code, peça: *"use a skill sync-fork-upstream para atualizar o fork com o repositório oficial"*.
+    Ela recria os commits do repositório oficial (`Samuel-Oliveira/Java_NFe`) com a sua assinatura, mantendo conteúdo, autor e mensagem,
+    publica uma branch `sync-assinado-AAAAMMDD` e abre um PR para a `master`. O merge desse PR deve ser feito com **"Create a merge commit"**
+    (squash ou rebase perdem a assinatura). Pré-requisito: chave de assinatura de commits configurada e cadastrada no GitHub como *Signing Key*.
+  - **Java_certificado:** selecionar o branch master e fazer o Sync fork com o projeto da comunidade.
 
-![image](https://github.com/asaasdev/Java_NFe/assets/81778352/90ffb830-2fda-4201-8845-f08351f16495)
+    ![image](https://github.com/asaasdev/Java_NFe/assets/81778352/90ffb830-2fda-4201-8845-f08351f16495)
 
-> **Se o botão "Sync fork" do GitHub não atualizar a `master`** (ou o fork exigir commits assinados), use a skill `sync-fork-upstream`
-> deste repositório (`.claude/skills/sync-fork-upstream`). No Claude Code, peça: *"use a skill sync-fork-upstream para atualizar o fork com o repositório oficial"*.
-> Ela recria os commits do repositório oficial (`Samuel-Oliveira/Java_NFe`) com a sua assinatura, mantendo conteúdo, autor e mensagem,
-> publica uma branch `sync-assinado-AAAAMMDD` e abre um PR para a `master`. O merge desse PR deve ser feito com **"Create a merge commit"**
-> (squash ou rebase perdem a assinatura). Pré-requisito: chave de assinatura de commits configurada e cadastrada no GitHub como *Signing Key*.
+> **Não use o botão "Sync fork" nem "Discard commits" na `master` do Java_NFe.** Como os commits sincronizados são recriados com assinatura,
+> os SHAs da `master` não batem com os do repositório oficial, e o GitHub sempre vai mostrar a `master` à frente e com conflitos.
+> Esses conflitos são artificiais (as mesmas mudanças aparecem duas vezes, com SHAs diferentes). Descartar os commits troca a `master`
+> pelos commits originais sem assinatura e leva os mesmos conflitos para o merge na `release`.
 
 - Criar um branch de desenvolvimento à partir do branch release.
 
@@ -61,10 +65,32 @@ Após feito o merge da branch "release" para o "master_base", precisamos fazer o
 ![image](https://github.com/asaasdev/Java_NFe/assets/81778352/8c0d3eee-efeb-41d3-954f-b5de3343936d)
 
 
+### Publicação dos jars no Code Artifact (erp-terraform)
+
+O CI/CD do erp-services e do erp-jsf baixa o java-nfe do AWS Code Artifact, que é alimentado pelo módulo
+`environments/global/code_artifact` do repositório [erp-terraform](https://github.com/asaasdev/erp-terraform). Por isso, além do build,
+é preciso publicar os jars por lá:
+
+1. Gerar os jars de cada ambiente (hoje são publicados `local`, `sandbox` e `prod`) a partir da `master_base`, pelo Jenkins ou localmente com
+   `mvn package -f pom-base.xml -Dversao=<ambiente>`.
+2. Adicionar os jars em `environments/global/code_artifact/assets/artifacts/br.com.swconsultoria/` e declará-los no `variables.tf`
+   ([ver PR exemplo](https://github.com/asaasdev/erp-terraform/pull/122/files)).
+3. Após o merge do PR, executar `terraform apply` em `environments/global` (requer credenciais AWS). O apply publica os jars no Code Artifact
+   e no Nexus (`baseerp.snapshot`).
+
+> **Confira a versão no `pom-base.xml` antes de gerar os jars.** Os serviços usam versões `SNAPSHOT` (ex.: `4.3.1-prod-SNAPSHOT`).
+> Publicar a versão nova com o número da versão anterior sobrescreve o artefato que os serviços já usam, e eles passam a receber
+> as mudanças sem ninguém alterar o pom.
+
+
 ### Atualização do pacote nos serviços
 
 Deve-se atualizar para a nova versão do java-nfe nos repositórios erp-services e erp-jsf. Os arquivos a alterar são os seguintes:
-- [pom.xml](https://github.com/asaasdev/erp-jsf/blob/master/libs/baseerp.nfe.integracao/pom.xml) do nfe.integracao no repositório erp-jsf ([ver PR exemplo](https://github.com/asaasdev/erp-jsf/pull/1744/files))
-- [pom.xml](https://github.com/asaasdev/erp-services/blob/master/libs/nfe.integracao/pom.xml#L49) do nfe.integracao no repositório erp-services ([ver PR exemplo](https://github.com/asaasdev/erp-services/pull/2779/files))
+- [pom.xml](https://github.com/asaasdev/erp-jsf/blob/release/libs/baseerp.nfe.integracao/pom.xml) do baseerp.nfe.integracao no repositório erp-jsf ([ver PR exemplo](https://github.com/asaasdev/erp-jsf/pull/3595/files))
+- [pom.xml](https://github.com/asaasdev/erp-services/blob/release/microservices/service-nfe-api/pom.xml) do service-nfe-api no repositório erp-services ([ver PR exemplo](https://github.com/asaasdev/erp-services/pull/8243/files)).
+  O service-nfe-api também tem cópias dos XSDs em `src/main/resources/schemas/`, que devem ser atualizadas quando os XSDs mudarem.
+
+Antes de atualizar, consulte o `CHANGELOG.md` e o `MIGRATION.md` da comunidade: versões novas podem quebrar a compilação nos serviços
+(ex.: classes ou métodos gerados a partir dos Schemas que mudam de tipo).
 
 Após atualização executar o release dos serviços normalmente.

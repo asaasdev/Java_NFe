@@ -16,6 +16,8 @@ import java.util.Map;
  *     <li>item: CST (CST ou CSOSN do ICMS), cstIBSCBS (IBSCBS/CST), vBCICMS, vBCIPI, vBCIBSCBS</li>
  *     <li>item: pIBSUF, pIBSMun e pCBS já trazem a alíquota efetiva (gRed/pAliqEfet) quando informada,
  *     conforme regra da NT 2026.010 item 4.3; a alíquota vigente fica em pIBSUFVigente, pIBSMunVigente e pCBSVigente</li>
+ *     <li>total/vNFTot (W60) fica fora dos Maps, em {@link DanfeV2DTO#getVNFTot()}; o "VALOR TOTAL DA NOTA" do
+ *     template padrão é {@link DanfeV2DTO#getValorTotalNota()}, que prefere o vNFTot ao vNF (NT 2026.010 v1.10 item 4.11)</li>
  * </ul>
  * O grupo imposto/IBSCBS do item é uma escolha entre gIBSCBS, gIBSCBSMono, gTransfCred e gAjusteCompet
  * (TTribNFe do schema). As chaves do item são as mesmas para os quatro casos, para o template não precisar
@@ -33,8 +35,10 @@ import java.util.Map;
  *     anteriormente), vIBSDiferenca, vCBSDiferenca (biocombustível), vTotIBSMonoItem, vTotCBSMonoItem</li>
  *     <li>ajuste de competência: competApur</li>
  * </ul>
- * Ficam disponíveis para templates próprios, embora o template padrão não os imprima: ibsCbsTot.vIBS
- * (soma de IBS UF e Município, já impressos separados) e supl.urlChave.
+ * Ficam disponíveis para templates próprios, embora o template padrão (A4) não os imprima: ibsCbsTot.vIBS
+ * (soma de IBS UF e Município, já impressos separados), supl.urlChave, pagamentos (pag/detPag: indPag, tPag,
+ * xPag, vPag), pag.vTroco e prot.cMsg/xMsg (o primeiro par). Os do pagamento, a urlChave e o vIBS saem no
+ * DANFE Simplificado Tipo 2.
  */
 public final class LeitorDanfeV2 {
 
@@ -59,9 +63,10 @@ public final class LeitorDanfeV2 {
         DanfeV2DTO danfe = new DanfeV2DTO();
 
         copia(xml, infNFe, danfe.getIde(), "ide/", "cUF", "natOp", "mod", "serie", "nNF", "dhEmi", "dhSaiEnt",
-                "tpNF", "tpImp", "tpEmis", "tpAmb", "finNFe", "verProc", "dhCont", "xJust");
+                "tpNF", "tpImp", "tpEmis", "tpAmb", "finNFe", "indPres", "verProc", "dhCont", "xJust");
 
-        copia(xml, infNFe, danfe.getEmit(), "emit/", "CNPJ", "CPF", "xNome", "xFant", "IE", "IEST", "IM", "CRT");
+        copia(xml, infNFe, danfe.getEmit(), "emit/", "CNPJ", "CPF", "xNome", "xFant", "IE", "IEST", "IM", "CRT",
+                "tpRegimeIBSCBS");
         copia(xml, infNFe, danfe.getEmit(), "emit/enderEmit/", "xLgr", "nro", "xCpl", "xBairro", "xMun", "UF", "CEP", "fone");
 
         copia(xml, infNFe, danfe.getDest(), "dest/", "CNPJ", "CPF", "idEstrangeiro", "xNome", "IE", "email");
@@ -69,7 +74,8 @@ public final class LeitorDanfeV2 {
 
         Node infProt = xml.no("//protNFe/infProt");
         if (infProt != null) {
-            copia(xml, infProt, danfe.getProt(), "", "nProt", "dhRecbto", "chNFe", "cStat");
+            // cMsg/xMsg: o primeiro par do grupo PR13 (mensagem da SEFAZ ou alerta da NT 2026.002)
+            copia(xml, infProt, danfe.getProt(), "", "nProt", "dhRecbto", "chNFe", "cStat", "cMsg", "xMsg");
         }
         danfe.setChave(chave(xml, infNFe, danfe.getProt().get("chNFe")));
 
@@ -91,6 +97,8 @@ public final class LeitorDanfeV2 {
                 "vIBSMonoRet", IBSCBS_TOT + "gMono/vIBSMonoRet",
                 "vCBSMonoRet", IBSCBS_TOT + "gMono/vCBSMonoRet");
         copia(xml, infNFe, danfe.getIsTot(), "total/ISTot/", "vIS");
+        String vNFTot = xml.valor(infNFe, "total/vNFTot");
+        danfe.setVNFTot(vNFTot == null || vNFTot.trim().isEmpty() ? null : vNFTot);
         copia(xml, infNFe, danfe.getIssqnTot(), "total/ISSQNtot/", "vServ", "vBC", "vISS");
 
         copia(xml, infNFe, danfe.getTransp(), "transp/", "modFrete");
@@ -105,6 +113,13 @@ public final class LeitorDanfeV2 {
         copiaMapeado(xml, xml.getDocumento(), danfe.getSupl(),
                 "qrCode", "//infNFeSupl/qrCode",
                 "urlChave", "//infNFeSupl/urlChave");
+
+        for (Node detPag : xml.nos(infNFe, "pag/detPag")) {
+            Map<String, String> pagamento = new LinkedHashMap<>();
+            copia(xml, detPag, pagamento, "", "indPag", "tPag", "xPag", "vPag");
+            danfe.getPagamentos().add(pagamento);
+        }
+        copia(xml, infNFe, danfe.getPag(), "pag/", "vTroco");
 
         for (Node dup : xml.nos(infNFe, "cobr/dup")) {
             Map<String, String> duplicata = new LinkedHashMap<>();
@@ -180,7 +195,7 @@ public final class LeitorDanfeV2 {
         return id != null && id.startsWith("NFe") ? id.substring(3) : id;
     }
 
-    private static void copia(XmlDanfeV2 xml, Object contexto, Map<String, String> destino, String prefixo, String... tags) {
+    static void copia(XmlDanfeV2 xml, Object contexto, Map<String, String> destino, String prefixo, String... tags) {
         for (String tag : tags) {
             coloca(destino, tag, xml.valor(contexto, prefixo + tag));
         }
@@ -189,13 +204,13 @@ public final class LeitorDanfeV2 {
     /**
      * Pares chave, expressão XPath.
      */
-    private static void copiaMapeado(XmlDanfeV2 xml, Object contexto, Map<String, String> destino, String... chaveExpressao) {
+    static void copiaMapeado(XmlDanfeV2 xml, Object contexto, Map<String, String> destino, String... chaveExpressao) {
         for (int i = 0; i < chaveExpressao.length; i += 2) {
             coloca(destino, chaveExpressao[i], xml.valor(contexto, chaveExpressao[i + 1]));
         }
     }
 
-    private static void coloca(Map<String, String> destino, String chave, String valor) {
+    static void coloca(Map<String, String> destino, String chave, String valor) {
         if (valor != null && !valor.trim().isEmpty()) {
             destino.put(chave, valor);
         }
