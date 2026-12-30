@@ -45,6 +45,6 @@ jobs:
                 "actor": "${{ github.actor }}",
                 "label_type": ${{ toJson(inputs.label_type) }},
                 "extra_labels": ${{ toJson(inputs.extra_labels) }},
-                "target_branch": "main"
+                "target_branch": "master"
               }
             }

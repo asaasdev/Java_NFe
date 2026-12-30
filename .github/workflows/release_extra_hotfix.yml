@@ -7,7 +7,7 @@ on:
 jobs:
     dispatch-hotfix-release-extra-event:
         if: |
-            github.event.pull_request.base.ref == 'main' &&
+            github.event.pull_request.base.ref == 'master' &&
             (contains(github.event.pull_request.labels.*.name, 'hotfix') || contains(github.event.pull_request.labels.*.name, 'release extra')) &&
             (
               (github.event.action == 'labeled' && (github.event.label.name == 'hotfix' || github.event.label.name == 'release extra')) ||
@@ -38,7 +38,7 @@ jobs:
                           "assignees": ${{ toJson(github.event.pull_request.assignees) }}
                         },
                         "inputs": {
-                          "target_branch": "main",
+                          "target_branch": "master",
                           "release_branch": "release",
                           "slack_channel_id": "${{ vars.SLACK_CHANNEL_ID }}",
                           "jsm_team_id": "${{ vars.JSM_TEAM_ID }}"

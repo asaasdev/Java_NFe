@@ -12,6 +12,7 @@ jobs:
   dispatch-release-event:
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
+    environment: prod
     permissions: {}
     steps:
       - name: Dispatch to toolkit
@@ -30,7 +31,7 @@ jobs:
               },
               "inputs": {
                 "release_branch": "release",
-                "target_branch": "main",
+                "target_branch": "master",
                 "slack_channel_id": "${{ vars.SLACK_CHANNEL_ID }}",
                 "jsm_team_id": "${{ vars.JSM_TEAM_ID}}",
                 "wait_for_checks": "ci-status",
